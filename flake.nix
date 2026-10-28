@@ -22,6 +22,13 @@
 
         # Disable RDMA/InfiniBand support in libpcap to eliminate rdma-core (which fails cross-compilation with CMake Python discovery)
         libpcap = prev.libpcap.override { withRdma = false; };
+
+        # bcachefs-tools fails to compile on 32-bit architectures (armv7l) due to 32-bit time_t/tv_sec type mismatch in fusemount.rs
+        bcachefs-tools = prev.bcachefs-tools.overrideAttrs (old: {
+          meta = (old.meta or { }) // {
+            broken = true;
+          };
+        });
       };
 
       # Cross-compiled NixOS system configuration (x86_64-linux -> armv7l-hf-multiplatform)
