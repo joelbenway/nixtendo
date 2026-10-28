@@ -19,6 +19,9 @@
         ubootOdroidXU3 = prev.odroid-xu3-bootloader.override {
           ubootOdroidXU3 = prev.ubootOdroidXU3;
         };
+
+        # Disable RDMA/InfiniBand support in libpcap to eliminate rdma-core (which fails cross-compilation with CMake Python discovery)
+        libpcap = prev.libpcap.override { withRdma = false; };
       };
 
       # Cross-compiled NixOS system configuration (x86_64-linux -> armv7l-hf-multiplatform)
