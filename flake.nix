@@ -1,0 +1,56 @@
+{
+  description = "NixOS SD card image and hardware control package for ODROID-XU4 (OGST N64 Case)";
+
+  inputs = {
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+  };
+
+  outputs =
+    { self, nixpkgs, ... }:
+    let
+      # Host architecture for cross-compilation builds
+      buildSystem = "x86_64-linux";
+
+      # Package overlay providing Gaming-Kit-Tools and Exynos bootloader binaries
+      overlay = final: prev: {
+        gaming-kit-tools = final.callPackage ./pkgs/gaming-kit-tools.nix { };
+
+        # Ensure ubootOdroidXU3 exposes /lib/sd_fuse-xu3 firmware binaries (bl1, bl2, tzsw, u-boot-dtb)
+        ubootOdroidXU3 = prev.odroid-xu3-bootloader.override {
+          ubootOdroidXU3 = prev.ubootOdroidXU3;
+        };
+      };
+
+      # Cross-compiled NixOS system configuration (x86_64-linux -> armv7l-hf-multiplatform)
+      nixosOdroidXU4 = nixpkgs.lib.nixosSystem {
+        modules = [
+          {
+            nixpkgs.buildPlatform = buildSystem;
+            nixpkgs.hostPlatform = nixpkgs.lib.systems.examples.armv7l-hf-multiplatform;
+            nixpkgs.config.allowUnfree = true;
+            nixpkgs.overlays = [ overlay ];
+          }
+          ./configuration.nix
+        ];
+      };
+    in
+    {
+      # Exported packages on the x86_64-linux host builder
+      packages.${buildSystem} = {
+        # Primary build target: cross-compiled bootable raw SD card image (.img)
+        sdImage = nixosOdroidXU4.config.system.build.sdImage;
+        default = nixosOdroidXU4.config.system.build.sdImage;
+
+        # Cross-compiled hardware control tools
+        gaming-kit-tools = nixosOdroidXU4.pkgs.gaming-kit-tools;
+      };
+
+      # Target NixOS system configuration
+      nixosConfigurations = {
+        odroid-xu4 = nixosOdroidXU4;
+      };
+
+      # Flake overlays
+      overlays.default = overlay;
+    };
+}
