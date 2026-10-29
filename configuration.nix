@@ -72,7 +72,6 @@
   environment.systemPackages = with pkgs; [
     dtc
     evtest
-    fbida
     htop
     i2c-tools
     screen
