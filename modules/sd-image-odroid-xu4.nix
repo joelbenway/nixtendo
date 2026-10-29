@@ -46,9 +46,14 @@
     # Sector 63:   U-Boot (u-boot-dtb.bin)
     # Sector 2111: TrustZone Software (tzsw.bin.hardkernel)
     postBuildCommands = ''
+      BL2_BIN="${pkgs.ubootOdroidXU3}/lib/sd_fuse-xu3/bl2.bin.hardkernel"
+      if [ ! -f "$BL2_BIN" ]; then
+        BL2_BIN="${pkgs.ubootOdroidXU3}/lib/sd_fuse-xu3/bl2.bin.hardkernel.1mb_uboot"
+      fi
+
       IMAGE="$img"
       dd conv=notrunc bs=512 seek=1    of="$IMAGE" if="${pkgs.ubootOdroidXU3}/lib/sd_fuse-xu3/bl1.bin.hardkernel"
-      dd conv=notrunc bs=512 seek=31   of="$IMAGE" if="${pkgs.ubootOdroidXU3}/lib/sd_fuse-xu3/bl2.bin.hardkernel"
+      dd conv=notrunc bs=512 seek=31   of="$IMAGE" if="$BL2_BIN"
       dd conv=notrunc bs=512 seek=63   of="$IMAGE" if="${pkgs.ubootOdroidXU3}/lib/sd_fuse-xu3/u-boot-dtb.bin"
       dd conv=notrunc bs=512 seek=2111 of="$IMAGE" if="${pkgs.ubootOdroidXU3}/lib/sd_fuse-xu3/tzsw.bin.hardkernel"
     '';
