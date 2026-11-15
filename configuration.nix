@@ -28,11 +28,16 @@
   # Mainline kernel for armv7l multiplatform
   boot.kernelPackages = pkgs.linuxPackages_latest;
 
-  # Kernel console parameters for Exynos 5422 serial UART (ttySAC2) and LCD/virtual console (tty1)
+  # Load Exynos DRM driver early in initrd so HDMI display initializes immediately
+  boot.initrd.kernelModules = [
+    "exynosdrm"
+  ];
+
+  # Kernel console parameters for Exynos 5422 serial UART (ttySAC2) and virtual console (tty0 for HDMI)
+  # Listing tty0 last makes it the primary system console for systemd and boot output
   boot.kernelParams = [
     "console=ttySAC2,115200n8"
-    "console=tty1"
-    "earlyprintk"
+    "console=tty0"
   ];
 
   # Minimal system closure: disable documentation and man pages

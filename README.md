@@ -42,6 +42,17 @@ sudo dd if="$IMAGE" of=/dev/sdX bs=4M status=progress conv=fsync
 > [!CAUTION]
 > Always verify the target block device using `lsblk` before running `dd`. Writing to the wrong device can cause irreversible data loss.
 
+### Hardware Prerequisites & Boot Checklist
+
+1. **Boot Mode Switch (eMMC vs SD)**:
+   - On the ODROID-XU4 board, find the small mechanical slide switch near the HDMI port.
+   - Ensure it is set to **MicroSD** (toggled away from the board edge toward the micro SD slot). If it is set to eMMC, the board iROM will not read the SD card.
+2. **HDMI Display Connection**:
+   - The Exynos DRM display pipeline requires the monitor to be plugged in and powered on **before** the ODROID-XU4 is powered. Hotplugging after boot can leave the display uninitialized.
+3. **Status LEDs**:
+   - **Solid Red**: 5V DC power good.
+   - **Blinking Blue**: Heartbeat indicator. Once the Linux kernel boots, the blue LED blinks in a steady heartbeat rhythm. If the blue LED stays off or steady solid, U-Boot or the kernel has halted early.
+
 ---
 
 ## Building from Source

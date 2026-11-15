@@ -38,8 +38,9 @@ in
       ];
     };
 
-    # Kernel modules for SPI controller and ILI9340 framebuffer driver
+    # Kernel modules for HDMI DRM and OGST SPI LCD framebuffer driver
     boot.kernelModules = [
+      "exynosdrm"
       "spi-s3c64xx"
       "fbtft"
       "fb_ili9340"

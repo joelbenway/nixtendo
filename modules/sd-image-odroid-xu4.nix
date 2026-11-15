@@ -15,11 +15,6 @@
   boot.loader.grub.enable = false;
   boot.loader.generic-extlinux-compatible.enable = true;
 
-  # Exynos 5422 ODROID-XU4 serial console (ttySAC2) and virtual console
-  boot.kernelParams = [
-    "console=ttySAC2,115200n8"
-    "console=tty1"
-  ];
 
   sdImage = {
     # Partition gap before partition 1 in MiB.
