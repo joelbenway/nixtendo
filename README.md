@@ -18,7 +18,7 @@ This repository provides a complete, self-contained Nix Flake to build a bootabl
   - Device Tree Overlay compiled via `pkgs.dtc` and applied dynamically on boot.
   - Drivers: `spi-s3c64xx`, `fbtft`, `fb_ili9340` exposing framebuffer `/dev/fb1`.
 - **OGST Power Management**:
-  - Front power button connected to GPIO pin 24 (SYSFS GPIO 198 / Exynos `gpx2-0`).
+  - Front power button connected to GPIO 24 (Exynos `gpx2-0`; legacy SYSFS interface).
   - Safe-shutdown daemon (`ogst-button-daemon.service`) running `gpio_button -f` triggers orderly `systemctl poweroff`.
 - **Gaming-Kit-Tools Suite**:
   - Packaged from AreaScout/Gaming-Kit-Tools with GCC 14 compatibility patches.
@@ -63,19 +63,101 @@ To cross-compile the SD card image locally on `x86_64-linux`:
 nix build .#sdImage
 ```
 
-If your local environment has offline remote builders configured, force local evaluation and use public substituters with:
+The build cross-compiles from `x86_64-linux`. Remote builders configured in
+`nix.conf` are used automatically; avoid `--builders ""` unless you
+specifically want to force a local build (it turns a cached build into a
+~90-minute rebuild).
 
-```bash
-nix build .#sdImage --builders "" --substituters "https://cache.nixos.org https://cache.numtide.com"
+---
+
+## Reusing the flake
+
+The flake exports:
+
+- `nixosModules.default` — the full appliance module. It imports
+  `configuration.nix` (which pulls in the OGST hardware and SD image
+  modules) and applies `overlays.default` for you.
+- `nixosModules.ogst` — OGST hardware support only: LCD device-tree
+  overlay, kernel modules, udev rules, and the power-button daemon.
+- `nixosModules.sdImage` — Exynos SD image generator only.
+- `overlays.default` — adds `nixtendoUboot` (patched U-Boot) and
+  `gaming-kit-tools`. Required for the granular modules; already applied
+  by `nixosModules.default`.
+- `packages.x86_64-linux.sdImage`, `.gaming-kit-tools`.
+
+Import it as a host in another flake:
+
+```nix
+{
+  inputs.nixtendo.url = "github:you/nixtendo";
+  inputs.nixpkgs.follows = "nixtendo/nixpkgs";
+
+  outputs = { nixpkgs, nixtendo, ... }: {
+    nixosConfigurations.odroid = nixpkgs.lib.nixosSystem {
+      modules = [
+        {
+          nixpkgs.buildPlatform = "x86_64-linux";
+          nixpkgs.hostPlatform = nixpkgs.lib.systems.examples.armv7l-hf-multiplatform;
+        }
+        nixtendo.nixosModules.default
+        {
+          networking.hostName = "my-odroid";
+          users.users.root.openssh.authorizedKeys.keys = [
+            "ssh-ed25519 AAAA..."
+          ];
+        }
+      ];
+    };
+  };
+}
 ```
+
+Appliance policy defaults (hostname, SSH, kernel, bootloader, X11) are
+`lib.mkDefault`, so any of them can be overridden; list options such as
+`environment.systemPackages` and `boot.kernelParams` append. No SSH key is
+baked into the module — set your own.
+
+The built image grows the root partition and filesystem to fill the card on
+first boot (`sdImage.expandOnBoot`), so a 3.4 GiB image is fine on a large SD
+card.
+
+### SD-card tuning
+
+`nixosModules.default` applies SD-friendly defaults from
+[`modules/sd-appliance.nix`](file:///home/joel/Projects/nixtendo/modules/sd-appliance.nix):
+
+- `noatime` on `/`, `/tmp` on tmpfs (25%), and zram swap (no swap on the card)
+- RAM-only journal by default, store dedup + weekly GC, 5 boot generations
+- the Exynos hardware watchdog armed by systemd (30 s runtime, 2 min reboot)
+
+Override any of them from the importing config:
+
+```nix
+nixtendo.sd = {
+  persistentJournal = true;   # keep logs across reboots (default: false)
+  watchdog = true;            # default: true
+  dirtyWriteback = false;     # batch writes, more data at risk on power loss
+  consoleRecovery = {         # console fallback if SSH breaks (default: off)
+    enable = true;
+    hashedPassword = "$6$..."; # mkpasswd -m sha-512
+    # user = "recovery";       # default
+  };
+};
+```
+
+The recovery account is added to `wheel`. If OpenSSH password authentication
+is on, it can also log in over SSH; set
+`services.openssh.settings.PasswordAuthentication = false` to keep it
+console-only.
 
 ---
 
 ## Repository Structure
 
-- [`flake.nix`](file:///home/joel/Projects/nixtendo/flake.nix): Flake definition with cross-compilation system setup and package overrides.
+- [`flake.nix`](file:///home/joel/Projects/nixtendo/flake.nix): Flake definition. Exports `nixosModules`, `overlays.default`, the cross-compiled packages, and the reference `odroid-xu4` system.
 - [`configuration.nix`](file:///home/joel/Projects/nixtendo/configuration.nix): Appliance configuration (headless, minimal closure, extlinux bootloader).
 - [`modules/sd-image-odroid-xu4.nix`](file:///home/joel/Projects/nixtendo/modules/sd-image-odroid-xu4.nix): Custom SD card generator with low-level Exynos 5422 fusing and 4 MiB alignment.
+- [`modules/sd-appliance.nix`](file:///home/joel/Projects/nixtendo/modules/sd-appliance.nix): SD-card tuning options (`nixtendo.sd.*`): journal, watchdog, recovery account, writeback.
 - [`modules/ogst-hardware.nix`](file:///home/joel/Projects/nixtendo/modules/ogst-hardware.nix): OGST LCD Device Tree overlay loader, kernel modules, udev rules, and safe-shutdown daemon.
 - [`pkgs/gaming-kit-tools.nix`](file:///home/joel/Projects/nixtendo/pkgs/gaming-kit-tools.nix): Derivation for the AreaScout OGST tools suite.
 - [`dts/ogst-display.dts`](file:///home/joel/Projects/nixtendo/dts/ogst-display.dts): Device Tree overlay for the ILI9340 LCD on `spi_1`.

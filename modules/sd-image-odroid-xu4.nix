@@ -12,8 +12,11 @@
   ];
 
   # The boot protocol uses generic Syslinux/Extlinux
-  boot.loader.grub.enable = false;
-  boot.loader.generic-extlinux-compatible.enable = true;
+  boot.loader.grub.enable = lib.mkDefault false;
+  boot.loader.generic-extlinux-compatible.enable = lib.mkDefault true;
+
+  # Keep a small number of generations in /boot on the SD card.
+  boot.loader.generic-extlinux-compatible.configurationLimit = lib.mkDefault 5;
 
 
   sdImage = {
@@ -25,6 +28,9 @@
 
     # Produce uncompressed raw .img file
     compressImage = lib.mkDefault false;
+
+    # Grow the root partition and ext4 filesystem to fill the card on first boot.
+    expandOnBoot = lib.mkDefault true;
 
     # No files needed in /boot/firmware partition (U-Boot fused directly into MBR sectors)
     populateFirmwareCommands = "";
@@ -41,16 +47,11 @@
     # Sector 63:   U-Boot (u-boot-dtb.bin)
     # Sector 2111: TrustZone Software (tzsw.bin.hardkernel)
     postBuildCommands = ''
-      BL2_BIN="${pkgs.ubootOdroidXU3}/lib/sd_fuse-xu3/bl2.bin.hardkernel"
-      if [ ! -f "$BL2_BIN" ]; then
-        BL2_BIN="${pkgs.ubootOdroidXU3}/lib/sd_fuse-xu3/bl2.bin.hardkernel.1mb_uboot"
-      fi
-
       IMAGE="$img"
-      dd conv=notrunc bs=512 seek=1    of="$IMAGE" if="${pkgs.ubootOdroidXU3}/lib/sd_fuse-xu3/bl1.bin.hardkernel"
-      dd conv=notrunc bs=512 seek=31   of="$IMAGE" if="$BL2_BIN"
-      dd conv=notrunc bs=512 seek=63   of="$IMAGE" if="${pkgs.ubootOdroidXU3}/lib/sd_fuse-xu3/u-boot-dtb.bin"
-      dd conv=notrunc bs=512 seek=2111 of="$IMAGE" if="${pkgs.ubootOdroidXU3}/lib/sd_fuse-xu3/tzsw.bin.hardkernel"
+      dd conv=notrunc bs=512 seek=1    of="$IMAGE" if="${pkgs.nixtendoUboot}/lib/sd_fuse-xu3/bl1.bin.hardkernel"
+      dd conv=notrunc bs=512 seek=31   of="$IMAGE" if="${pkgs.nixtendoUboot}/lib/sd_fuse-xu3/bl2.bin.hardkernel.1mb_uboot"
+      dd conv=notrunc bs=512 seek=63   of="$IMAGE" if="${pkgs.nixtendoUboot}/lib/sd_fuse-xu3/u-boot-dtb.bin"
+      dd conv=notrunc bs=512 seek=2111 of="$IMAGE" if="${pkgs.nixtendoUboot}/lib/sd_fuse-xu3/tzsw.bin.hardkernel"
     '';
   };
 }

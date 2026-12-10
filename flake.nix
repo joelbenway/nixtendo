@@ -6,19 +6,21 @@
   };
 
   outputs =
-    { self, nixpkgs, ... }:
+    { nixpkgs, ... }:
     let
       # Host architecture for cross-compilation builds
       buildSystem = "x86_64-linux";
 
-      # Package overlay providing Gaming-Kit-Tools and Exynos bootloader binaries
+      # Package overlay providing Gaming-Kit-Tools and the patched Exynos bootloader.
+      # Import this when using the granular modules below; nixosModules.default
+      # applies it for you.
       overlay = final: prev: {
         gaming-kit-tools = final.callPackage ./pkgs/gaming-kit-tools.nix { };
 
-        # Ensure ubootOdroidXU3 exposes /lib/sd_fuse-xu3 firmware binaries (bl1, bl2, tzsw, u-boot-dtb)
+        # Bootloader package whose lib/sd_fuse-xu3/ firmware is fused into the image.
         # Patch default memory layout: upstream hardcodes fdt_addr_r at +16M and ramdisk_addr_r at +19M from kernel_addr_r.
         # Modern zImage is ~18M and initrd is ~26M, causing U-Boot sysboot/extlinux to clobber the kernel with FDT and crash on boot.
-        ubootOdroidXU3 = prev.odroid-xu3-bootloader.override {
+        nixtendoUboot = prev.odroid-xu3-bootloader.override {
           ubootOdroidXU3 = prev.ubootOdroidXU3.overrideAttrs (old: {
             postPatch = (old.postPatch or "") + ''
               substituteInPlace include/configs/exynos5-common.h \
@@ -39,6 +41,14 @@
         });
       };
 
+      # Self-contained appliance module: the base config plus the overlay it needs.
+      defaultModule =
+        { ... }:
+        {
+          imports = [ ./configuration.nix ];
+          nixpkgs.overlays = [ overlay ];
+        };
+
       # Cross-compiled NixOS system configuration (x86_64-linux -> armv7l-hf-multiplatform)
       nixosOdroidXU4 = nixpkgs.lib.nixosSystem {
         modules = [
@@ -46,13 +56,27 @@
             nixpkgs.buildPlatform = buildSystem;
             nixpkgs.hostPlatform = nixpkgs.lib.systems.examples.armv7l-hf-multiplatform;
             nixpkgs.config.allowUnfree = true;
-            nixpkgs.overlays = [ overlay ];
+
+            # Host-specific bring-up key for this appliance. Importers of
+            # nixosModules.default set their own keys instead.
+            users.users.root.openssh.authorizedKeys.keys = [
+              "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIN5g3ew1GW6xx32IqKfk/Sq8DIKox+LXUooAkAzilNIn"
+            ];
           }
-          ./configuration.nix
+          defaultModule
         ];
       };
     in
     {
+      # Import into another flake, e.g.:
+      #   modules = [ inputs.nixtendo.nixosModules.default ./my-odroid.nix ];
+      # nixosModules.default already applies overlays.default.
+      nixosModules = {
+        default = defaultModule;
+        ogst = ./modules/ogst-hardware.nix;
+        sdImage = ./modules/sd-image-odroid-xu4.nix;
+      };
+
       # Exported packages on the x86_64-linux host builder
       packages.${buildSystem} = {
         # Primary build target: cross-compiled bootable raw SD card image (.img)
