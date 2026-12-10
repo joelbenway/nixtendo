@@ -161,3 +161,11 @@ console-only.
 - [`modules/ogst-hardware.nix`](file:///home/joel/Projects/nixtendo/modules/ogst-hardware.nix): OGST LCD Device Tree overlay loader, kernel modules, udev rules, and safe-shutdown daemon.
 - [`pkgs/gaming-kit-tools.nix`](file:///home/joel/Projects/nixtendo/pkgs/gaming-kit-tools.nix): Derivation for the AreaScout OGST tools suite.
 - [`dts/ogst-display.dts`](file:///home/joel/Projects/nixtendo/dts/ogst-display.dts): Device Tree overlay for the ILI9340 LCD on `spi_1`.
+
+---
+
+## License
+
+MIT. See [`LICENSE`](file:///home/joel/Projects/nixtendo/LICENSE). The packaged
+[Gaming-Kit-Tools](https://github.com/AreaScout/Gaming-Kit-Tools) suite keeps
+its own GPL-3.0 license.

@@ -1,3 +1,6 @@
+# Copyright (c) Joel Benway
+# SPDX-License-Identifier: MIT
+
 {
   description = "NixOS SD card image and hardware control package for ODROID-XU4 (OGST N64 Case)";
 
