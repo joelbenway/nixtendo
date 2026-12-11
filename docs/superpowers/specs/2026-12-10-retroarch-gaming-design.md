@@ -105,11 +105,21 @@ New `modules/gaming.nix`, imported by `configuration.nix`. Namespace
 
 - `enable` (default `true`) — the default image is a console.
 - `dataDir` (default `/var/lib/nixtendo`) — root of ROMs, saves, BIOS, config.
-- `dataDevice` (default `null`) — when set, declare an ext4 mount for
-  `dataDir` with `nofail`, `noatime`, and a short device timeout. The reference
-  host sets `/dev/disk/by-label/NIXTENDO`.
+  Point it at a disko-managed mount or any existing path.
+- `dataDevice` (default `null`) — when set, declare a mount for `dataDir`.
+  `null` means the module declares no mount and uses whatever filesystem is
+  already at `dataDir` (including the SD root). The reference host sets
+  `/dev/disk/by-label/NIXTENDO`.
+- `dataFsType` (default `ext4`) — filesystem type for that mount; `btrfs`,
+  `exfat`, etc. are accepted and added to `boot.supportedFilesystems`.
+- `dataMountOptions` (default `[ "noatime" "nofail"
+  "x-systemd.device-timeout=5" ]`) — override or add options; remove `nofail`
+  if a missing library should block boot.
 - `user` (default `games`) — the unprivileged account that owns the library and
   runs RetroArch.
+- `uid`/`gid` (default `null`) — optional pinned IDs. The reference host pins
+  1000 so ext4 ownership survives reflashes; importers who already have a user
+  at 1000 leave these null and let NixOS assign one.
 - `samba.enable` (default `true`) — expose a writable share for ROM transfer.
 - `bluetooth.enable` (default `true`) — enable BlueZ for wireless controllers.
 - `extraCores` (default `[]`) — extra libretro attribute names to bundle.
@@ -128,24 +138,47 @@ New `modules/gaming.nix`, imported by `configuration.nix`. Namespace
   config/             RetroArch config
 ```
 
-The SSD is formatted once as ext4 with label `NIXTENDO`, mounted by label.
-Formatting is a documented, manual one-time step (`mkfs.ext4 -L NIXTENDO`);
-the module never formats or repartitions a disk, because auto-format can
-destroy the wrong device. `dataDevice = null` (the default) declares no mount;
-the reference host opts in.
+The layout is independent of the filesystem. The reference build formats the
+internal SSD once as ext4 with label `NIXTENDO` and mounts it by label.
+Formatting is a documented, manual one-time step (`mkfs.ext4 -L NIXTENDO`); the
+module never formats or repartitions a disk, because auto-format can destroy the
+wrong device. `dataDevice = null` (the default) declares no mount, so the
+library lives wherever `dataDir` already is.
+
+This is deliberately flexible:
+
+| Setup | Configuration |
+| --- | --- |
+| Internal SSD, reference | `dataDevice = "/dev/disk/by-label/NIXTENDO"`, ext4 |
+| Different filesystem | `dataFsType = "btrfs"`, plus `dataMountOptions = [ "compress=zstd:3" "noatime" "nofail" ]` |
+| Existing/disko-managed mount | leave `dataDevice = null`, set `dataDir` to the mountpoint |
+| No separate drive | leave both at defaults; the library lives on the SD root |
+
+Filesystems without Unix ownership (exFAT, NTFS) need their own `uid=`/`gid=`
+mount options; ext4 and btrfs are the recommended choices for saves.
 
 `nofail` means a dead or absent drive yields an empty library instead of a
 failed boot. Directories are created with `systemd.tmpfiles` and owned by the
-games user. The `games` account is created by the module with a pinned
-`uid`/`gid` (1000) so ext4 ownership survives an OS reinstall. Its passwd home
-is `/home/games` on the SD card, so login still works without the drive;
-RetroArch's config lives on the SSD via `XDG_CONFIG_HOME`.
+games user. The `games` account is created by the module; `uid`/`gid` are
+optional pins, with the reference host pinning 1000 so ext4 ownership survives
+an OS reinstall. Its passwd home is `/home/<user>` on the SD card, so login
+still works without the drive; RetroArch's config lives on the data mount via
+`XDG_CONFIG_HOME`.
 
 If the mount is absent, `dataDir` stays on the SD rootfs and the console starts
 with an empty library. This is the only degraded mode that writes to SD; it is
 limited to config and save files, and it is preferable to a dead screen. The
 service does not hard-require the mount, so a missing drive cannot cause a
 restart loop.
+
+#### disko compatibility
+
+The module does not import or require disko. If a consumer already declares the
+library disk with disko, disko owns the mount and the `nixtendo.gaming` side
+only needs `dataDir` pointed at that mountpoint with `dataDevice = null`.
+Declaring both would create a duplicate `fileSystems` entry. The reference SD
+image keeps its custom Exynos fusing layout and does not use disko for the
+boot disk.
 
 ### Session
 
@@ -162,7 +195,7 @@ A systemd service runs RetroArch as the `games` user on tty1:
   console remain for recovery.
 - `KillSignal=SIGTERM`, `TimeoutStopSec=20`, so the OGST power button's
   `systemctl poweroff` gives RetroArch time to flush saves.
-- Environment sets `HOME=/home/games` and `XDG_CONFIG_HOME=${dataDir}/config`.
+- Environment sets `HOME=/home/${user}` and `XDG_CONFIG_HOME=${dataDir}/config`.
 
 X11 stays disabled. Local recovery is the serial console (`ttySAC2`) plus SSH;
 a USB keyboard can be used for a getty on another VT if needed.
@@ -226,6 +259,8 @@ tuning from `sd-appliance.nix` stay as they are.
 ## Verification
 
 - `nix flake check --no-build` and evaluation of all options.
+- Evaluate the consumer scenarios: no `dataDevice` (library on root), a btrfs
+  device with compression options, and a pre-mounted/disko-style `dataDir`.
 - Deploy to the running board over SSH before building an image:
   - confirm RetroArch takes DRM master on tty1 and Ozone renders;
   - check `eglinfo`/RetroArch verbose output for the Panfrost renderer;
@@ -245,8 +280,16 @@ These were open in the first draft; the builder settled them as follows:
 - **No drive means an empty console, not a dead one.** The service does not
   hard-require the mount. Config and saves may briefly land on the SD in that
   degraded mode; this is bounded and documented.
-- **The games account is pinned** to uid/gid 1000, its passwd home stays on SD,
-  and config/saves live on the SSD, so a reinstall keeps ownership and progress.
+- **The games account IDs are optional pins.** The module leaves them unset so
+  importers with a uid-1000 user do not collide; the reference host pins 1000
+  so ext4 ownership survives a reinstall. Passwd home stays on SD, config and
+  saves live on the data mount.
+- **Storage is a consumer choice.** `dataDevice = null` (the default) means no
+  mount is declared; the library can sit on the SD root, a disko-managed
+  mount, or a drive described with `dataDevice`/`dataFsType`/`dataMountOptions`.
+  ext4 is the reference default; btrfs and exFAT are accepted, not assumed.
+- **disko is compatible, not a dependency.** Consumers who already use disko
+  set `dataDir` to its mountpoint and leave `dataDevice = null`.
 - **The power button is a clean shutdown.** `SIGTERM` with a 20-second stop
   timeout, `autosave_interval=10`, auto state on exit, no auto-load.
 - **HDMI audio is required**, not best-effort.
