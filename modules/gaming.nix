@@ -143,6 +143,44 @@ in
       boot.kernelModules = [ "panfrost" ];
       environment.systemPackages = [ retroarch ];
 
+      systemd.services.retroarch = {
+        description = "RetroArch console";
+        wantedBy = [ "multi-user.target" ];
+        wants =
+          [ "network.target" ] ++ lib.optional cfg.bluetooth.enable "bluetooth.target";
+        after =
+          [ "local-fs.target" "systemd-udev-settle.service" ]
+          ++ lib.optional cfg.bluetooth.enable "bluetooth.target";
+        conflicts = [ "getty@tty1.service" ];
+        before = [ "getty@tty1.service" ];
+        serviceConfig = {
+          User = cfg.user;
+          PAMName = "login";
+          TTYPath = "/dev/tty1";
+          TTYReset = true;
+          TTYVHangup = true;
+          StandardInput = "tty";
+          StandardOutput = "tty";
+          StandardError = "journal";
+          Environment = [
+            "HOME=/home/${cfg.user}"
+            "XDG_CONFIG_HOME=${cfg.dataDir}/config"
+          ];
+          ExecStartPre = "+${pkgs.kbd}/bin/chvt 1";
+          ExecStart = "${retroarch}/bin/retroarch";
+          Restart = "always";
+          RestartSec = 2;
+          KillSignal = "SIGTERM";
+          TimeoutStopSec = 20;
+          SupplementaryGroups = [
+            "audio"
+            "input"
+            "render"
+            "video"
+          ];
+        };
+      };
+
       assertions = [
         {
           assertion = cfg.user != "root";
