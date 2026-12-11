@@ -221,5 +221,30 @@ in
       };
       boot.supportedFilesystems = [ cfg.dataFsType ];
     })
+
+    (lib.mkIf (cfg.enable && cfg.samba.enable) {
+      services.samba = {
+        enable = true;
+        openFirewall = true;
+        settings = {
+          global."map to guest" = "Bad User";
+          global."guest account" = "nobody";
+          roms = {
+            path = "${cfg.dataDir}/roms";
+            browseable = "yes";
+            writable = "yes";
+            "guest ok" = "yes";
+            "force user" = cfg.user;
+            "force group" = cfg.user;
+            "create mask" = "0664";
+            "directory mask" = "0775";
+          };
+        };
+      };
+    })
+
+    (lib.mkIf (cfg.enable && cfg.bluetooth.enable) {
+      hardware.bluetooth.enable = true;
+    })
   ];
 }
