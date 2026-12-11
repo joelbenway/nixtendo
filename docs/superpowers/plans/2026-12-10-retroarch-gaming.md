@@ -621,7 +621,7 @@ On the board: `ls -l /var/lib/nixtendo/roms/test.txt` must show `games games`, t
 
 - [ ] **Step 6: Verify the degraded boot**
 
-Power off, unplug the SSD, boot. Expected: system boots, `retroarch` runs, library is empty, no failed-mount restart loop. Reconnect the drive and `systemctl restart retroarch`.
+Power off, unplug the SSD, boot. Expected: system boots, `retroarch` runs, library is empty, no failed-mount restart loop. Then attach the drive and run `systemctl start var-lib-nixtendo.mount` and `systemctl restart retroarch`; notes written while it was absent stay on the SD card.
 
 - [ ] **Step 7: Commit any tuning**
 

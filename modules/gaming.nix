@@ -33,6 +33,12 @@ let
     paths = corePaths;
   };
 
+  # The wrapper interpolates every value into a quoted string; booleans must
+  # become "true"/"false" rather than failing evaluation.
+  extraSettings = lib.mapAttrs (
+    _: v: if builtins.isBool v then lib.boolToString v else toString v
+  ) cfg.settings;
+
   retroarch = pkgs.wrapRetroArch {
     cores = corePaths;
     settings = {
@@ -52,7 +58,7 @@ let
       autosave_interval = "10";
       savestate_auto_save = "true";
       savestate_auto_load = "false";
-    } // cfg.settings;
+    } // extraSettings;
   };
 in
 {
@@ -139,8 +145,7 @@ in
 
   config = lib.mkMerge [
     (lib.mkIf cfg.enable {
-      hardware.graphics.enable = true;
-      boot.kernelModules = [ "panfrost" ];
+      hardware.graphics.enable = lib.mkDefault true;
       environment.systemPackages = [ retroarch ];
 
       systemd.services.retroarch = {
@@ -188,11 +193,12 @@ in
         }
       ];
 
-      users.groups.${cfg.user}.gid = cfg.gid;
+      users.groups.${cfg.user}.gid = lib.mkDefault cfg.gid;
       users.users.${cfg.user} = {
-        isNormalUser = true;
-        uid = cfg.uid;
-        group = cfg.user;
+        isNormalUser = lib.mkDefault true;
+        uid = lib.mkDefault cfg.uid;
+        # isNormalUser itself defaults the primary group to "users".
+        group = lib.mkOverride 900 cfg.user;
         extraGroups = [
           "audio"
           "input"

@@ -52,6 +52,10 @@
     "exynosdrm"
   ];
 
+  # Panfrost drives the Mali-T628 through Mesa. This is host hardware, so it
+  # stays out of the reusable gaming module.
+  boot.kernelModules = [ "panfrost" ];
+
   # Kernel console parameters for the Exynos 5422 serial UART (ttySAC2). The
   # tty0 console is left out so the RetroArch session owns the display; the
   # serial console stays for recovery.

@@ -191,7 +191,11 @@ Other setups:
 | no separate drive | leave both at defaults; the library lives on the SD root |
 
 The mount uses `nofail`, so a missing drive boot yields an empty console rather
-than a failed boot. The module never formats or repartitions anything.
+than a failed boot. The module never formats or repartitions anything. If you
+boot without the drive, attach it later and run
+`systemctl start var-lib-nixtendo.mount`, then `systemctl restart retroarch`.
+Saves written while the drive was away stay on the SD card under the same
+path.
 
 **ROMs** arrive over the LAN through the guest-writable Samba share
 `\\nixtendo\roms` (not authenticated; trusted LAN only) or from a USB stick
