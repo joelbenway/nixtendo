@@ -4,11 +4,56 @@
 {
   config,
   lib,
+  pkgs,
   ...
 }:
 
 let
   cfg = config.nixtendo.gaming;
+
+  baseCores = [
+    "snes9x"
+    "genesis-plus-gx"
+    "nestopia"
+    "fceumm"
+    "gambatte"
+    "mgba"
+    "beetle-pce-fast"
+    "fbneo"
+    "pcsx-rearmed"
+    "mupen64plus"
+  ];
+  cores = baseCores ++ cfg.extraCores;
+  corePaths = map (c: pkgs.libretro.${c}) cores;
+
+  # The wrapper's -L flags are not discoverable by the Ozone core menu, so the
+  # cores also get a stable directory to scan.
+  coreBundle = pkgs.symlinkJoin {
+    name = "nixtendo-retroarch-cores";
+    paths = corePaths;
+  };
+
+  retroarch = pkgs.wrapRetroArch {
+    cores = corePaths;
+    settings = {
+      video_driver = "gl";
+      video_context_driver = "kms";
+      audio_driver = "alsa";
+      input_driver = "udev";
+      joypad_driver = "udev";
+      menu_driver = "ozone";
+      video_fullscreen = "true";
+      libretro_directory = "${coreBundle}/lib/retroarch/cores";
+      savefile_directory = "${cfg.dataDir}/saves";
+      savestate_directory = "${cfg.dataDir}/states";
+      system_directory = "${cfg.dataDir}/bios";
+      playlist_directory = "${cfg.dataDir}/playlists";
+      config_save_on_exit = "true";
+      autosave_interval = "10";
+      savestate_auto_save = "true";
+      savestate_auto_load = "false";
+    } // cfg.settings;
+  };
 in
 {
   options.nixtendo.gaming = {
@@ -94,6 +139,10 @@ in
 
   config = lib.mkMerge [
     (lib.mkIf cfg.enable {
+      hardware.graphics.enable = true;
+      boot.kernelModules = [ "panfrost" ];
+      environment.systemPackages = [ retroarch ];
+
       assertions = [
         {
           assertion = cfg.user != "root";
