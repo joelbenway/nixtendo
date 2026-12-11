@@ -1,7 +1,7 @@
 # Retro gaming on the ODROID-XU4: RetroArch-only console
 
 Date: 2026-12-10
-Status: draft for approval
+Status: approved 2026-12-10
 
 ## Intent
 

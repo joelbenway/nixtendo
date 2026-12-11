@@ -52,12 +52,22 @@
     "exynosdrm"
   ];
 
-  # Kernel console parameters for Exynos 5422 serial UART (ttySAC2) and virtual console (tty0 for HDMI)
-  # Listing tty0 last makes it the primary system console for systemd and boot output
-  boot.kernelParams = [
+  # Kernel console parameters for the Exynos 5422 serial UART (ttySAC2). The
+  # tty0 console is left out so the RetroArch session owns the display; the
+  # serial console stays for recovery.
+  boot.kernelParams = lib.mkAfter [
     "console=ttySAC2,115200n8"
-    "console=tty0"
+    "quiet"
+    "loglevel=3"
   ];
+
+  # The reference appliance is a console: RetroArch runs on the internal SSD
+  # library, with a pinned uid/gid so ext4 ownership survives a reflash.
+  nixtendo.gaming = {
+    dataDevice = "/dev/disk/by-label/NIXTENDO";
+    uid = 1000;
+    gid = 1000;
+  };
 
   # Minimal system closure: disable documentation and man pages
   documentation = {

@@ -76,6 +76,7 @@
       # nixosModules.default already applies overlays.default.
       nixosModules = {
         default = defaultModule;
+        gaming = ./modules/gaming.nix;
         ogst = ./modules/ogst-hardware.nix;
         sdImage = ./modules/sd-image-odroid-xu4.nix;
       };
