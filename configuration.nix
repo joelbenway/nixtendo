@@ -10,6 +10,7 @@
 
 {
   imports = [
+    ./modules/gaming.nix
     ./modules/ogst-hardware.nix
     ./modules/sd-appliance.nix
     ./modules/sd-image-odroid-xu4.nix
