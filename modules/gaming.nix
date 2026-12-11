@@ -125,5 +125,14 @@ in
         "config"
       ];
     })
+
+    (lib.mkIf (cfg.dataDevice != null) {
+      fileSystems.${cfg.dataDir} = {
+        device = cfg.dataDevice;
+        fsType = cfg.dataFsType;
+        options = cfg.dataMountOptions;
+      };
+      boot.supportedFilesystems = [ cfg.dataFsType ];
+    })
   ];
 }
