@@ -158,7 +158,9 @@ Wayland) as the unprivileged `games` user. Ten cores ship by default: NES
 (`nestopia`, `fceumm`), SNES (`snes9x`), Genesis (`genesis-plus-gx`), Game Boy
 (`gambatte`), GBA (`mgba`), PC Engine (`beetle-pce-fast`), arcade (`fbneo`),
 PS1 (`pcsx-rearmed`), and N64 (`mupen64plus`). Add more by libretro attribute
-name with `nixtendo.gaming.extraCores`.
+name with `nixtendo.gaming.extraCores`. On `armv7l` the N64 core is built
+without its x86-only paraLLEl RSP and Vulkan renderer, so it runs through HLE
+and GLideN64; N64 stays a stretch goal with modest performance.
 
 The library lives under `nixtendo.gaming.dataDir` (default `/var/lib/nixtendo`):
 
