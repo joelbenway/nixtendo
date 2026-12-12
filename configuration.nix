@@ -56,6 +56,22 @@
   # stays out of the reusable gaming module.
   boot.kernelModules = [ "panfrost" ];
 
+  # Cross-building Mesa's LLVM/clang drivers for armv7l needs a compiler that
+  # runs on the board, which trips an upstream libgomp build failure. On this
+  # device only panfrost (no LLVM) is needed, so build a trimmed Mesa with
+  # build-platform LLVM tools; the defaults stay untouched on real desktops.
+  hardware.graphics.package = lib.mkIf (pkgs.stdenv.hostPlatform.system == "armv7l-linux") (
+    pkgs.mesa.override {
+      llvmPackages = pkgs.buildPackages.llvmPackages;
+      mesa-libclc = pkgs.buildPackages.mesa-libclc;
+      spirv-llvm-translator = pkgs.buildPackages.spirv-llvm-translator;
+      galliumDrivers = [ "panfrost" ];
+      vulkanDrivers = [ ];
+      vulkanLayers = [ ];
+      withValgrind = false;
+    }
+  );
+
   # Kernel console parameters for the Exynos 5422 serial UART (ttySAC2). The
   # tty0 console is left out so the RetroArch session owns the display; the
   # serial console stays for recovery.
