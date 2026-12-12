@@ -29,15 +29,19 @@ This repository provides a complete, self-contained Nix Flake to build a bootabl
 
 ## Flashing the Image to SD Card
 
-The build outputs an uncompressed raw image file (`.img`):
+Builds produce a raw `.img`; releases publish the same image as `.img.zst`.
+`scripts/flash-nixtendo.sh` handles both. It refuses partitions, mounted
+disks, and undersized cards, checks the `.sha256` next to the image, and asks
+for confirmation before writing:
 
 ```bash
-# Locate the generated image
-IMAGE="./result/sd-image/nixos-image-sd-card-26.11.20261023.3ec6363-armv7l-linux.img"
-
-# Flash to your target SD card device (REPLACE /dev/sdX with your actual SD block device!)
-sudo dd if="$IMAGE" of=/dev/sdX bs=4M status=progress conv=fsync
+# Flash a local build or a downloaded release (replace /dev/sdX!)
+scripts/flash-nixtendo.sh /dev/sdX ./result/sd-image/nixos-image-*.img
+scripts/flash-nixtendo.sh /dev/sdX ~/Downloads/nixos-image-*.img.zst
 ```
+
+With the image in the script's directory you can omit the path:
+`scripts/flash-nixtendo.sh /dev/sdX`.
 
 > [!CAUTION]
 > Always verify the target block device using `lsblk` before running `dd`. Writing to the wrong device can cause irreversible data loss.
@@ -67,6 +71,15 @@ The build cross-compiles from `x86_64-linux`. Remote builders configured in
 `nix.conf` are used automatically; avoid `--builders ""` unless you
 specifically want to force a local build (it turns a cached build into a
 ~90-minute rebuild).
+
+### Releases
+
+Pushing a tag (`git tag v0.1.0 && git push origin v0.1.0`) builds the image in
+GitHub Actions and attaches `nixos-image-*.img.zst` plus its `.sha256` to the
+release; a tag containing `-` (e.g. `v0.2.0-rc1`) is published as a
+prerelease. Manual runs from the Actions tab upload the same files as a
+workflow artifact instead. There is no binary cache, so a cold run takes a few
+hours.
 
 ---
 
@@ -224,6 +237,8 @@ Disable the whole stack with `nixtendo.gaming.enable = false`.
 - [`modules/ogst-hardware.nix`](file:///home/joel/Projects/nixtendo/modules/ogst-hardware.nix): OGST LCD Device Tree overlay loader, kernel modules, udev rules, and safe-shutdown daemon.
 - [`modules/gaming.nix`](file:///home/joel/Projects/nixtendo/modules/gaming.nix): RetroArch console options (`nixtendo.gaming.*`): account, data mount, cores, tty1 session, Samba share, Bluetooth.
 - [`pkgs/gaming-kit-tools.nix`](file:///home/joel/Projects/nixtendo/pkgs/gaming-kit-tools.nix): Derivation for the AreaScout OGST tools suite.
+- [`scripts/flash-nixtendo.sh`](file:///home/joel/Projects/nixtendo/scripts/flash-nixtendo.sh): SD-card flasher for `.img` and `.img.zst` with device and checksum guards.
+- [`.github/workflows/release.yml`](file:///home/joel/Projects/nixtendo/.github/workflows/release.yml): Tag builds that publish the compressed image as a release asset.
 - [`dts/ogst-display.dts`](file:///home/joel/Projects/nixtendo/dts/ogst-display.dts): Device Tree overlay for the ILI9340 LCD on `spi_1`.
 
 ---

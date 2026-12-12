@@ -1,0 +1,68 @@
+# Copyright (c) Joel Benway
+# SPDX-License-Identifier: MIT
+
+# Builds the cross-compiled SD image. Tag pushes publish a release with the
+# zstd-compressed image and its checksum; manual runs keep the same files as a
+# workflow artifact. Cold builds take a few hours; there is no binary cache.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v7
+
+      # The guaranteed runner disk is 14 GB; a cold build needs more.
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+          sudo docker image prune --all --force
+          df -h /
+
+      - uses: cachix/install-nix-action@v32
+
+      - name: Check the flake
+        run: nix flake check --no-build
+
+      - name: Build and compress
+        run: |
+          set -euo pipefail
+          out=$(nix build .#sdImage --no-link --print-out-paths)
+          img=$(find "$out" -name '*.img' -type f -print -quit)
+          name=$(basename "$img" .img)
+          cp -L "$img" "$name.img"
+          zstd -19 -T0 "$name.img" -o "$name.img.zst"
+          rm "$name.img"
+          sha256sum "$name.img.zst" > "$name.img.zst.sha256"
+          ls -lh "$name".img.zst*
+
+      - name: Upload test artifact
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v7
+        with:
+          name: sd-image
+          path: |
+            *.img.zst
+            *.img.zst.sha256
+          retention-days: 14
+
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          prerelease=""
+          case "$GITHUB_REF_NAME" in *-*) prerelease="--prerelease" ;; esac
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 \
+            || gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --generate-notes $prerelease
+          gh release upload "$GITHUB_REF_NAME" *.img.zst *.img.zst.sha256 --clobber
