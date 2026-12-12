@@ -42,6 +42,18 @@
             broken = true;
           };
         });
+
+        # pcsx_rearmed's Makefile refuses to build on 32-bit ARM unless a
+        # dynarec is named; nixpkgs passes ARCH but never DYNAREC.
+        libretro =
+          prev.libretro.overrideScope (
+            lfinal: lprev:
+            prev.lib.optionalAttrs prev.stdenv.hostPlatform.isAarch32 {
+              pcsx-rearmed = lprev.pcsx-rearmed.overrideAttrs (old: {
+                makeFlags = old.makeFlags ++ [ "DYNAREC=ari64" ];
+              });
+            }
+          );
       };
 
       # Self-contained appliance module: the base config plus the overlay it needs.
