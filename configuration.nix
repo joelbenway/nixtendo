@@ -61,7 +61,7 @@
   # device only panfrost (no LLVM) is needed, so build a trimmed Mesa with
   # build-platform LLVM tools; the defaults stay untouched on real desktops.
   hardware.graphics.package = lib.mkIf (pkgs.stdenv.hostPlatform.system == "armv7l-linux") (
-    pkgs.mesa.override {
+    (pkgs.mesa.override {
       llvmPackages = pkgs.buildPackages.llvmPackages;
       mesa-libclc = pkgs.buildPackages.mesa-libclc;
       spirv-llvm-translator = pkgs.buildPackages.spirv-llvm-translator;
@@ -69,7 +69,18 @@
       vulkanDrivers = [ ];
       vulkanLayers = [ ];
       withValgrind = false;
-    }
+    }).overrideAttrs (old: {
+      mesonFlags = builtins.filter (f: !(lib.hasPrefix "-Dgallium-rusticl" f)) old.mesonFlags ++ [
+        # Panfrost has no VA-API or OpenCL need; both drag LLVM in.
+        "-Dgallium-va=disabled"
+        "-Dgallium-rusticl=false"
+        "-Dllvm=disabled"
+      ];
+      # postFixup RPATHs the Rusticl library, which rusticl=false does not build.
+      postFixup = builtins.replaceStrings [ "$opencl/lib/libRusticlOpenCL.so" ] [ "" ] old.postFixup;
+      # No OpenCL/Vulkan here, so these outputs would stay missing entirely.
+      postInstall = old.postInstall + "\nmkdir -p $opencl $spirv2dxil";
+    })
   );
 
   # Kernel console parameters for the Exynos 5422 serial UART (ttySAC2). The
