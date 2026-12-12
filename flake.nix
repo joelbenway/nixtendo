@@ -52,6 +52,17 @@
               pcsx-rearmed = lprev.pcsx-rearmed.overrideAttrs (old: {
                 makeFlags = old.makeFlags ++ [ "DYNAREC=ari64" ];
               });
+
+              # paraLLEl RSP/RDP are x86/Vulkan only; the board needs the arm
+              # dynarec and the HLE RSP/GLideN64 path instead.
+              mupen64plus = lprev.mupen64plus.overrideAttrs (old: {
+                makeFlags =
+                  prev.lib.filter (
+                    f:
+                    !(prev.lib.hasPrefix "HAVE_PARALLEL_R" f) && !(prev.lib.hasPrefix "WITH_DYNAREC" f)
+                  ) old.makeFlags
+                  ++ [ "WITH_DYNAREC=arm" ];
+              });
             }
           );
       };
