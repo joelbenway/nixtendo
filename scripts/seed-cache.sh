@@ -30,5 +30,5 @@ mapfile -t paths < <(
 )
 
 echo "Pushing ${#paths[@]} store paths to $CACHE.cachix.org ..."
-printf '%s\0' "${paths[@]}" | xargs -0 -n 100 "$CACHIX" push "$CACHE"
+printf '%s\0' "${paths[@]}" | xargs -0 -n 1000 "$CACHIX" push "$CACHE"
 echo "Done. The release workflow now substitutes these instead of rebuilding."
