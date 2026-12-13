@@ -3,7 +3,8 @@
 
 # Builds the cross-compiled SD image. Tag pushes publish a release with the
 # zstd-compressed image and its checksum; manual runs keep the same files as a
-# workflow artifact. Cold builds take a few hours; there is no binary cache.
+# workflow artifact. A cold build does not fit in the 6 h job limit, so the
+# store is seeded from the `nixtendo` Cachix cache (scripts/seed-cache.sh).
 name: release
 
 on:
@@ -30,6 +31,14 @@ jobs:
 
       - uses: cachix/install-nix-action@v32
 
+      # Substitutes the seeded armv7l closure and pushes new builds back. The
+      # image itself is excluded: it is what we ship, not a build input.
+      - uses: cachix/cachix-action@v18
+        with:
+          name: nixtendo
+          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+          pushFilter: "(-nixos-image-sd-card-|ext4-fs)"
+
       - name: Check the flake
         run: nix flake check --no-build
 
@@ -39,9 +48,7 @@ jobs:
           out=$(nix build .#sdImage --no-link --print-out-paths)
           img=$(find "$out" -name '*.img' -type f -print -quit)
           name=$(basename "$img" .img)
-          cp -L "$img" "$name.img"
-          zstd -19 -T0 "$name.img" -o "$name.img.zst"
-          rm "$name.img"
+          zstd -19 -T0 "$img" -o "$name.img.zst"
           sha256sum "$name.img.zst" > "$name.img.zst.sha256"
           ls -lh "$name".img.zst*
 

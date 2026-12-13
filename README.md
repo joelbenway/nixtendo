@@ -78,8 +78,23 @@ Pushing a tag (`git tag v0.1.0 && git push origin v0.1.0`) builds the image in
 GitHub Actions and attaches `nixos-image-*.img.zst` plus its `.sha256` to the
 release; a tag containing `-` (e.g. `v0.2.0-rc1`) is published as a
 prerelease. Manual runs from the Actions tab upload the same files as a
-workflow artifact instead. There is no binary cache, so a cold run takes a few
-hours.
+workflow artifact instead.
+
+A cold cross-build of the whole armv7l system does not fit in GitHub's six-hour
+job limit, so CI pulls from a [Cachix](https://cachix.org) cache named
+`nixtendo`. Set it up once:
+
+1. Create a free cache named `nixtendo` (or change the name in
+   `.github/workflows/release.yml`).
+2. Add its auth token as the `CACHIX_AUTH_TOKEN` repository secret.
+3. Seed it from a machine that has the image built:
+
+   ```bash
+   CACHIX_AUTH_TOKEN=... scripts/seed-cache.sh nixtendo
+   ```
+
+The workflow substitutes the seeded paths and pushes new build results back,
+so subsequent tags only rebuild what changed.
 
 ---
 
@@ -238,6 +253,7 @@ Disable the whole stack with `nixtendo.gaming.enable = false`.
 - [`modules/gaming.nix`](file:///home/joel/Projects/nixtendo/modules/gaming.nix): RetroArch console options (`nixtendo.gaming.*`): account, data mount, cores, tty1 session, Samba share, Bluetooth.
 - [`pkgs/gaming-kit-tools.nix`](file:///home/joel/Projects/nixtendo/pkgs/gaming-kit-tools.nix): Derivation for the AreaScout OGST tools suite.
 - [`scripts/flash-nixtendo.sh`](file:///home/joel/Projects/nixtendo/scripts/flash-nixtendo.sh): SD-card flasher for `.img` and `.img.zst` with device and checksum guards.
+- [`scripts/seed-cache.sh`](file:///home/joel/Projects/nixtendo/scripts/seed-cache.sh): Pushes the image's build closure to the Cachix cache used by CI.
 - [`.github/workflows/release.yml`](file:///home/joel/Projects/nixtendo/.github/workflows/release.yml): Tag builds that publish the compressed image as a release asset.
 - [`dts/ogst-display.dts`](file:///home/joel/Projects/nixtendo/dts/ogst-display.dts): Device Tree overlay for the ILI9340 LCD on `spi_1`.
 
