@@ -42,6 +42,14 @@ jobs:
       - name: Check the flake
         run: nix flake check --no-build
 
+      # Fail in a minute instead of hitting the 350-minute cap on a cold store.
+      - name: Require the seeded cache
+        run: |
+          set -euo pipefail
+          sys=$(nix eval --raw .#nixosConfigurations.odroid-xu4.config.system.build.toplevel)
+          nix path-info --store https://nixtendo.cachix.org "$sys" >/dev/null 2>&1 \
+            || { echo "error: $sys is not in the nixtendo cache; run scripts/seed-cache.sh"; exit 1; }
+
       - name: Build and compress
         run: |
           set -euo pipefail
