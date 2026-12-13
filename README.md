@@ -29,15 +29,19 @@ This repository provides a complete, self-contained Nix Flake to build a bootabl
 
 ## Flashing the Image to SD Card
 
-The build outputs an uncompressed raw image file (`.img`):
+Builds produce a raw `.img`; releases publish the same image as `.img.zst`.
+`scripts/flash-nixtendo.sh` handles both. It refuses partitions, mounted
+disks, and undersized cards, checks the `.sha256` next to the image, and asks
+for confirmation before writing:
 
 ```bash
-# Locate the generated image
-IMAGE="./result/sd-image/nixos-image-sd-card-26.11.20261023.3ec6363-armv7l-linux.img"
-
-# Flash to your target SD card device (REPLACE /dev/sdX with your actual SD block device!)
-sudo dd if="$IMAGE" of=/dev/sdX bs=4M status=progress conv=fsync
+# Flash a local build or a downloaded release (replace /dev/sdX!)
+scripts/flash-nixtendo.sh /dev/sdX ./result/sd-image/nixos-image-*.img
+scripts/flash-nixtendo.sh /dev/sdX ~/Downloads/nixos-image-*.img.zst
 ```
+
+With the image in the script's directory you can omit the path:
+`scripts/flash-nixtendo.sh /dev/sdX`.
 
 > [!CAUTION]
 > Always verify the target block device using `lsblk` before running `dd`. Writing to the wrong device can cause irreversible data loss.
@@ -68,6 +72,30 @@ The build cross-compiles from `x86_64-linux`. Remote builders configured in
 specifically want to force a local build (it turns a cached build into a
 ~90-minute rebuild).
 
+### Releases
+
+Pushing a tag (`git tag v0.1.0 && git push origin v0.1.0`) builds the image in
+GitHub Actions and attaches `nixos-image-*.img.zst` plus its `.sha256` to the
+release; a tag containing `-` (e.g. `v0.2.0-rc1`) is published as a
+prerelease. Manual runs from the Actions tab upload the same files as a
+workflow artifact instead.
+
+A cold cross-build of the whole armv7l system does not fit in GitHub's six-hour
+job limit, so CI pulls from a [Cachix](https://cachix.org) cache named
+`nixtendo`. Set it up once:
+
+1. Create a free cache named `nixtendo` (or change the name in
+   `.github/workflows/release.yml`).
+2. Add its auth token as the `CACHIX_AUTH_TOKEN` repository secret.
+3. Seed it from a machine that has the image built:
+
+   ```bash
+   CACHIX_AUTH_TOKEN=... scripts/seed-cache.sh nixtendo
+   ```
+
+The workflow substitutes the seeded paths and pushes new build results back,
+so subsequent tags only rebuild what changed.
+
 ---
 
 ## Reusing the flake
@@ -79,6 +107,7 @@ The flake exports:
   modules) and applies `overlays.default` for you.
 - `nixosModules.ogst` — OGST hardware support only: LCD device-tree
   overlay, kernel modules, udev rules, and the power-button daemon.
+- `nixosModules.gaming` — the RetroArch console only (`nixtendo.gaming.*`).
 - `nixosModules.sdImage` — Exynos SD image generator only.
 - `overlays.default` — adds `nixtendoUboot` (patched U-Boot) and
   `gaming-kit-tools`. Required for the granular modules; already applied
@@ -150,6 +179,68 @@ is on, it can also log in over SSH; set
 `services.openssh.settings.PasswordAuthentication = false` to keep it
 console-only.
 
+### Gaming console
+
+The reference image boots into RetroArch's Ozone menu on KMS/DRM (no X or
+Wayland) as the unprivileged `games` user. Ten cores ship by default: NES
+(`nestopia`, `fceumm`), SNES (`snes9x`), Genesis (`genesis-plus-gx`), Game Boy
+(`gambatte`), GBA (`mgba`), PC Engine (`beetle-pce-fast`), arcade (`fbneo`),
+PS1 (`pcsx-rearmed`), and N64 (`mupen64plus`). Add more by libretro attribute
+name with `nixtendo.gaming.extraCores`. On `armv7l` the N64 core is built
+without its x86-only paraLLEl RSP and Vulkan renderer, so it runs through HLE
+and GLideN64; N64 stays a stretch goal with modest performance.
+
+The library lives under `nixtendo.gaming.dataDir` (default `/var/lib/nixtendo`):
+
+```
+roms/<system>/   saves/   states/   bios/   playlists/   config/
+```
+
+**Storage is a consumer choice.** The default declares no mount. The reference
+host mounts an ext4 drive by label; format it once, by hand, after confirming
+the device with `lsblk -o NAME,SIZE,MODEL,SERIAL`:
+
+```bash
+mkfs.ext4 -L NIXTENDO /dev/disk/by-id/<verified device>
+```
+
+```nix
+nixtendo.gaming = {
+  dataDevice = "/dev/disk/by-label/NIXTENDO";
+  uid = 1000;   # pin so ext4 ownership survives a reflash
+  gid = 1000;
+};
+```
+
+Other setups:
+
+| Setup | Configuration |
+| --- | --- |
+| btrfs | `dataFsType = "btrfs"; dataMountOptions = [ "compress=zstd:3" "noatime" "nofail" ];` |
+| existing or disko mount | leave `dataDevice = null`, point `dataDir` at the mountpoint |
+| no separate drive | leave both at defaults; the library lives on the SD root |
+
+The mount uses `nofail`, so a missing drive boot yields an empty console rather
+than a failed boot. The module never formats or repartitions anything. If you
+boot without the drive, attach it later and run
+`systemctl start var-lib-nixtendo.mount`, then `systemctl restart retroarch`.
+Saves written while the drive was away stay on the SD card under the same
+path.
+
+**ROMs** arrive over the LAN through the guest-writable Samba share
+`\\nixtendo\roms` (not authenticated; trusted LAN only) or from a USB stick
+(`mount`/`udisksctl`, then `cp` into `roms/<system>/`). Run Ozone's
+"Scan Directory" once per system to build playlists; BIOS files go in `bios/`.
+
+**Controllers:** USB pads work on hotplug. Bluetooth pads pair once over SSH
+(`bluetoothctl`: `scan on`, `pair`, `trust`, `connect`) and reconnect on their
+own. The XU4 has no built-in Bluetooth, so a USB dongle is required.
+
+**Power:** the OGST button requests a clean shutdown; RetroArch gets 20 seconds
+to flush saves and writes an auto state on exit (not auto-loaded on boot).
+
+Disable the whole stack with `nixtendo.gaming.enable = false`.
+
 ---
 
 ## Repository Structure
@@ -159,7 +250,11 @@ console-only.
 - [`modules/sd-image-odroid-xu4.nix`](file:///home/joel/Projects/nixtendo/modules/sd-image-odroid-xu4.nix): Custom SD card generator with low-level Exynos 5422 fusing and 4 MiB alignment.
 - [`modules/sd-appliance.nix`](file:///home/joel/Projects/nixtendo/modules/sd-appliance.nix): SD-card tuning options (`nixtendo.sd.*`): journal, watchdog, recovery account, writeback.
 - [`modules/ogst-hardware.nix`](file:///home/joel/Projects/nixtendo/modules/ogst-hardware.nix): OGST LCD Device Tree overlay loader, kernel modules, udev rules, and safe-shutdown daemon.
+- [`modules/gaming.nix`](file:///home/joel/Projects/nixtendo/modules/gaming.nix): RetroArch console options (`nixtendo.gaming.*`): account, data mount, cores, tty1 session, Samba share, Bluetooth.
 - [`pkgs/gaming-kit-tools.nix`](file:///home/joel/Projects/nixtendo/pkgs/gaming-kit-tools.nix): Derivation for the AreaScout OGST tools suite.
+- [`scripts/flash-nixtendo.sh`](file:///home/joel/Projects/nixtendo/scripts/flash-nixtendo.sh): SD-card flasher for `.img` and `.img.zst` with device and checksum guards.
+- [`scripts/seed-cache.sh`](file:///home/joel/Projects/nixtendo/scripts/seed-cache.sh): Pushes the image's build closure to the Cachix cache used by CI.
+- [`.github/workflows/release.yml`](file:///home/joel/Projects/nixtendo/.github/workflows/release.yml): Tag builds that publish the compressed image as a release asset.
 - [`dts/ogst-display.dts`](file:///home/joel/Projects/nixtendo/dts/ogst-display.dts): Device Tree overlay for the ILI9340 LCD on `spi_1`.
 
 ---

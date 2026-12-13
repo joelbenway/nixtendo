@@ -10,6 +10,7 @@
 
 {
   imports = [
+    ./modules/gaming.nix
     ./modules/ogst-hardware.nix
     ./modules/sd-appliance.nix
     ./modules/sd-image-odroid-xu4.nix
@@ -51,12 +52,53 @@
     "exynosdrm"
   ];
 
-  # Kernel console parameters for Exynos 5422 serial UART (ttySAC2) and virtual console (tty0 for HDMI)
-  # Listing tty0 last makes it the primary system console for systemd and boot output
-  boot.kernelParams = [
+  # Panfrost drives the Mali-T628 through Mesa. This is host hardware, so it
+  # stays out of the reusable gaming module.
+  boot.kernelModules = [ "panfrost" ];
+
+  # Cross-building Mesa's LLVM/clang drivers for armv7l needs a compiler that
+  # runs on the board, which trips an upstream libgomp build failure. On this
+  # device only panfrost (no LLVM) is needed, so build a trimmed Mesa with
+  # build-platform LLVM tools; the defaults stay untouched on real desktops.
+  hardware.graphics.package = lib.mkIf (pkgs.stdenv.hostPlatform.system == "armv7l-linux") (
+    (pkgs.mesa.override {
+      llvmPackages = pkgs.buildPackages.llvmPackages;
+      mesa-libclc = pkgs.buildPackages.mesa-libclc;
+      spirv-llvm-translator = pkgs.buildPackages.spirv-llvm-translator;
+      galliumDrivers = [ "panfrost" ];
+      vulkanDrivers = [ ];
+      vulkanLayers = [ ];
+      withValgrind = false;
+    }).overrideAttrs (old: {
+      mesonFlags = builtins.filter (f: !(lib.hasPrefix "-Dgallium-rusticl" f)) old.mesonFlags ++ [
+        # Panfrost has no VA-API or OpenCL need; both drag LLVM in.
+        "-Dgallium-va=disabled"
+        "-Dgallium-rusticl=false"
+        "-Dllvm=disabled"
+      ];
+      # postFixup RPATHs the Rusticl library, which rusticl=false does not build.
+      postFixup = builtins.replaceStrings [ "$opencl/lib/libRusticlOpenCL.so" ] [ "" ] old.postFixup;
+      # No OpenCL/Vulkan here, so these outputs would stay missing entirely.
+      postInstall = old.postInstall + "\nmkdir -p $opencl $spirv2dxil";
+    })
+  );
+
+  # Kernel console parameters for the Exynos 5422 serial UART (ttySAC2). The
+  # tty0 console is left out so the RetroArch session owns the display; the
+  # serial console stays for recovery.
+  boot.kernelParams = lib.mkAfter [
     "console=ttySAC2,115200n8"
-    "console=tty0"
+    "quiet"
+    "loglevel=3"
   ];
+
+  # The reference appliance is a console: RetroArch runs on the internal SSD
+  # library, with a pinned uid/gid so ext4 ownership survives a reflash.
+  nixtendo.gaming = {
+    dataDevice = "/dev/disk/by-label/NIXTENDO";
+    uid = 1000;
+    gid = 1000;
+  };
 
   # Minimal system closure: disable documentation and man pages
   documentation = {

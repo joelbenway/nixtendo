@@ -42,6 +42,29 @@
             broken = true;
           };
         });
+
+        # pcsx_rearmed's Makefile refuses to build on 32-bit ARM unless a
+        # dynarec is named; nixpkgs passes ARCH but never DYNAREC.
+        libretro =
+          prev.libretro.overrideScope (
+            lfinal: lprev:
+            prev.lib.optionalAttrs prev.stdenv.hostPlatform.isAarch32 {
+              pcsx-rearmed = lprev.pcsx-rearmed.overrideAttrs (old: {
+                makeFlags = old.makeFlags ++ [ "DYNAREC=ari64" ];
+              });
+
+              # paraLLEl RSP/RDP are x86/Vulkan only; the board needs the arm
+              # dynarec and the HLE RSP/GLideN64 path instead.
+              mupen64plus = lprev.mupen64plus.overrideAttrs (old: {
+                makeFlags =
+                  prev.lib.filter (
+                    f:
+                    !(prev.lib.hasPrefix "HAVE_PARALLEL_R" f) && !(prev.lib.hasPrefix "WITH_DYNAREC" f)
+                  ) old.makeFlags
+                  ++ [ "WITH_DYNAREC=arm" ];
+              });
+            }
+          );
       };
 
       # Self-contained appliance module: the base config plus the overlay it needs.
@@ -76,6 +99,7 @@
       # nixosModules.default already applies overlays.default.
       nixosModules = {
         default = defaultModule;
+        gaming = ./modules/gaming.nix;
         ogst = ./modules/ogst-hardware.nix;
         sdImage = ./modules/sd-image-odroid-xu4.nix;
       };
